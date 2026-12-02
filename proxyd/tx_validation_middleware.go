@@ -73,6 +73,20 @@ type TxValidationMiddlewareConfig struct {
 	// FailOpen determines whether transactions should be allowed through if the validation
 	// service returns an error. Defaults to true for safety (fail-open).
 	FailOpen *bool `toml:"fail_open"`
+
+	// RejectMissingVerdicts rejects a request in which any transaction has no
+	// verdict in the validation response, regardless of FailOpen. FailOpen still
+	// decides when the validation service fails. Defaults to false, which lets
+	// FailOpen decide for missing verdicts too.
+	RejectMissingVerdicts bool `toml:"reject_missing_verdicts"`
+}
+
+// txValidationPolicy says whether a request passes when the validation service
+// fails (failOpen) or leaves a transaction without a verdict (failOpen, unless
+// rejectMissingVerdicts is set).
+type txValidationPolicy struct {
+	failOpen              bool
+	rejectMissingVerdicts bool
 }
 
 // TxValidationClient is a reusable HTTP client for validation requests.
@@ -241,7 +255,7 @@ func validateTransactions(
 	txs []*types.Transaction,
 	endpoint string,
 	validationFn TxValidationFunc,
-	failOpen bool,
+	policy txValidationPolicy,
 ) error {
 	if len(txs) > maxBundleTransactions {
 		log.Warn("bundle contains too many transactions",
@@ -277,7 +291,7 @@ func validateTransactions(
 	validationResults, validationErr := validationFn(ctx, endpoint, payload)
 	duration := time.Since(start)
 	if validationErr != nil {
-		if failOpen {
+		if policy.failOpen {
 			log.Warn("tx validation service error, allowing transactions through (fail_open=true)",
 				"req_id", GetReqID(ctx),
 				"method", method,
@@ -319,9 +333,9 @@ func validateTransactions(
 	// The validation service leaves out of its response any transaction it
 	// could not parse, so a missing verdict means that transaction was never
 	// screened. fail_open decides, as for a service error, rather than letting
-	// it pass silently.
+	// it pass silently, unless reject_missing_verdicts asks to always reject.
 	if missing := missingVerdicts(txsWithSenders, verdicts); len(missing) > 0 {
-		if failOpen {
+		if policy.failOpen && !policy.rejectMissingVerdicts {
 			log.Warn("tx validation response missing verdicts, allowing transactions through (fail_open=true)",
 				"req_id", GetReqID(ctx),
 				"method", method,
@@ -333,12 +347,18 @@ func validateTransactions(
 			txValidationResultsTotal.WithLabelValues(method, "missing_verdict_fail_open").Inc()
 			return nil
 		}
-		log.Warn("tx validation response missing verdicts, rejecting transactions (fail_open=false)",
+		msg := "tx validation response missing verdicts, rejecting transactions (fail_open=false)"
+		if policy.rejectMissingVerdicts {
+			msg = "tx validation response missing verdicts, rejecting transactions (reject_missing_verdicts=true)"
+		}
+		log.Warn(msg,
 			"req_id", GetReqID(ctx),
 			"method", method,
 			"missing_tx_hashes", strings.Join(missing, ","),
 			"missing_count", len(missing),
 			"tx_count", len(txs),
+			"fail_open", policy.failOpen,
+			"reject_missing_verdicts", policy.rejectMissingVerdicts,
 			"duration", duration,
 		)
 		txValidationResultsTotal.WithLabelValues(method, "missing_verdict_fail_closed").Inc()

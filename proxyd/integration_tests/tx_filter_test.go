@@ -331,3 +331,38 @@ func TestTxFilter_Middleware_RespectsMethodConfig(t *testing.T) {
 	require.Empty(t, middleware.Requests(), "middleware must not be consulted for a non-configured method")
 	require.NotEmpty(t, goodBackend.Requests())
 }
+
+// TestTxValidationMiddleware_RejectMissingVerdicts proves reject_missing_verdicts
+// is read from the config and rejects a transaction the validation service
+// returned no verdict for, although fail_open keeps its default (true).
+func TestTxValidationMiddleware_RejectMissingVerdicts(t *testing.T) {
+	goodBackend := NewMockBackend(SingleResponseHandler(200, dummyHealthyRes))
+	defer goodBackend.Close()
+	require.NoError(t, os.Setenv("GOOD_BACKEND_RPC_URL", goodBackend.URL()))
+
+	middleware := NewMockBackend(SingleResponseHandler(200, `{"unauthorized":{}}`))
+	defer middleware.Close()
+
+	config := ReadConfig("tx_validation_middleware")
+	require.True(t, config.TxValidationMiddlewareConfig.RejectMissingVerdicts)
+	require.Nil(t, config.TxValidationMiddlewareConfig.FailOpen)
+	config.TxValidationMiddlewareConfig.Endpoint = middleware.URL()
+
+	shutdown := startFilterProxyd(t, config)
+	defer shutdown()
+
+	client := NewProxydClient("http://127.0.0.1:8545")
+	body, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"method":  "eth_sendRawTransaction",
+		"params":  []any{txHex(t, filterPlainTx(t, newSigner(t), filterChainID, 0))},
+		"id":      1,
+	})
+	require.NoError(t, err)
+	resp, code, err := client.SendRequest(body)
+	require.NoError(t, err)
+	require.Equal(t, 400, code, "missing verdict must be rejected: %s", string(resp))
+	require.Contains(t, string(resp), proxyd.ErrTransactionRejected.Message)
+	require.NotEmpty(t, middleware.Requests())
+	require.Empty(t, goodBackend.Requests(), "rejected tx must not reach the backend")
+}

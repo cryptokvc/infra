@@ -63,7 +63,7 @@ type txDecodeFunc func(ctx context.Context, req *RPCReq) (*types.Transaction, er
 //   - The default failure policy is fail-CLOSED: returning an error rejects the
 //     submission. Fail-open (returning nil despite an internal failure) must be
 //     an explicit, operator-gated decision, as txMiddlewareModule does via its
-//     failOpen flag — never a silent default.
+//     fail_open setting — never a silent default.
 type TxFilterModule interface {
 	Name() string
 	Apply(ctx context.Context, sub *TxSubmission) error

@@ -110,7 +110,7 @@ type Server struct {
 	txValidationEndpoint     string
 	txValidationMethods      TxValidationMethodSet
 	txValidationClient       *TxValidationClient
-	txValidationFailOpen     bool
+	txValidationPolicy       txValidationPolicy
 	txFilter                 *TxFilter
 	txMonitor                *TxMonitor
 	isDraining               atomic.Bool
@@ -269,9 +269,12 @@ func NewServer(
 
 	txValidationClient := NewTxValidationClient(txValidationConfig)
 
-	txValidationFailOpen := true
+	txValidationPolicy := txValidationPolicy{
+		failOpen:              true,
+		rejectMissingVerdicts: txValidationConfig.RejectMissingVerdicts,
+	}
 	if txValidationConfig.FailOpen != nil {
-		txValidationFailOpen = *txValidationConfig.FailOpen
+		txValidationPolicy.failOpen = *txValidationConfig.FailOpen
 	}
 
 	srv := &Server{
@@ -316,7 +319,7 @@ func NewServer(
 		txValidationEndpoint:     txValidationConfig.Endpoint,
 		txValidationMethods:      txValidationMethods,
 		txValidationClient:       txValidationClient,
-		txValidationFailOpen:     txValidationFailOpen,
+		txValidationPolicy:       txValidationPolicy,
 		gracefulShutdownDuration: gracefulShutdownDuration,
 	}
 
@@ -345,7 +348,7 @@ func (s *Server) txFilterModules() []TxFilterModule {
 		modules = append(modules, &txMiddlewareModule{
 			endpoint: s.txValidationEndpoint,
 			fn:       s.txValidationFn,
-			failOpen: s.txValidationFailOpen,
+			policy:   s.txValidationPolicy,
 			methods:  s.txValidationMethods,
 		})
 	}

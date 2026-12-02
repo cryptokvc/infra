@@ -144,7 +144,7 @@ func (m *interopModule) Apply(ctx context.Context, sub *TxSubmission) error {
 type txMiddlewareModule struct {
 	endpoint string
 	fn       TxValidationFunc
-	failOpen bool
+	policy   txValidationPolicy
 	methods  TxValidationMethodSet
 }
 
@@ -154,5 +154,5 @@ func (m *txMiddlewareModule) Apply(ctx context.Context, sub *TxSubmission) error
 	if !m.methods.Contains(sub.Method) {
 		return nil
 	}
-	return validateTransactions(ctx, sub.Method, sub.Txs, m.endpoint, m.fn, m.failOpen)
+	return validateTransactions(ctx, sub.Method, sub.Txs, m.endpoint, m.fn, m.policy)
 }

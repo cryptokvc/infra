@@ -195,6 +195,11 @@ timeout_seconds = 5
 # Defaults to true (fail-open) for safety - service disruptions won't block all transactions.
 # Set to false to reject transactions when the validation service is unavailable.
 fail_open = true
+# Whether to reject a request in which any transaction has no verdict in the
+# validation response, even with fail_open = true. fail_open still decides when
+# the validation service returns an error. Defaults to false, which lets
+# fail_open decide for missing verdicts too.
+# reject_missing_verdicts = false
 
 # Passive transaction-UX monitor: observes successfully forwarded
 # eth_sendRawTransaction hashes and measures latency until they appear in a

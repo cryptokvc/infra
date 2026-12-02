@@ -207,7 +207,7 @@ func TestTxMiddlewareModule_RespectsMethodConfig(t *testing.T) {
 		return map[string]bool{}, nil
 	}
 	methods := NewTxValidationMethodSet([]string{"eth_sendRawTransaction"})
-	m := &txMiddlewareModule{endpoint: "http://test", fn: fn, failOpen: true, methods: methods}
+	m := &txMiddlewareModule{endpoint: "http://test", fn: fn, policy: txValidationPolicy{failOpen: true}, methods: methods}
 
 	t.Run("method not configured is skipped", func(t *testing.T) {
 		called = false
